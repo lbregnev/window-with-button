@@ -13,6 +13,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     let defaults = UserDefaults.standard
     let savedKey = "savedButtons"
     let nextKey = "nextButtonIndex"
+    var renameCommitted = false
 
     let rowHeight: CGFloat = 44
     let pad: CGFloat = 8
@@ -21,9 +22,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     class RowView: NSView {
         var rowIndex = 0
         var actionButton: ActionButton!
+        var editField: EditField!
 
         override func menu(for event: NSEvent) -> NSMenu? {
             return AppDelegate.shared?.contextMenu(forRow: rowIndex)
+        }
+    }
+
+    // Поле переименования прямо на кнопке: Enter — сохранить, Escape — отменить.
+    class EditField: NSTextField {
+        override func keyDown(with event: NSEvent) {
+            if event.keyCode == 53 { // Escape
+                AppDelegate.shared?.cancelRename(self)
+            } else {
+                super.keyDown(with: event)
+            }
         }
     }
 
@@ -49,8 +62,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         override func mouseExited(with event: NSEvent) { isHover = false }
 
         func applyHover() {
-            // Системная подсветка самой кнопки: рисуется ровно по её bezel-контуру,
-            // не может выступать за него ни по бокам, ни сверху/снизу в принципе.
             isHighlighted = isHover
         }
     }
@@ -71,16 +82,31 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func makeRowView(index: Int, title: String) -> RowView {
         let row = RowView(frame: NSRect(x: 0, y: 0, width: colWidth, height: rowHeight))
         row.rowIndex = index
-        row.wantsLayer = true
 
         let action = ActionButton(title: title, target: self, action: #selector(rowClicked(_:)))
         action.frame = NSRect(x: pad, y: 8, width: colWidth - 2 * pad, height: 28)
-
-        action.wantsLayer = true
         action.bezelStyle = .rounded
+        action.wantsLayer = true
         action.tag = index
         row.actionButton = action
         row.addSubview(action)
+
+        let field = EditField(frame: action.frame)
+        field.isEditable = true
+        field.isBordered = true
+        field.isHidden = true
+        field.tag = index
+        field.target = self
+        field.action = #selector(renameFieldEnter(_:))
+        field.font = NSFont.systemFont(ofSize: 13)
+        NotificationCenter.default.addObserver(
+            forName: NSControl.textDidEndEditingNotification,
+            object: field,
+            queue: .main
+        ) { [weak self] note in self?.fieldDidEndEditing(note) }
+        row.editField = field
+        row.addSubview(field)
+
         return row
     }
 
@@ -98,6 +124,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         contentView.frame.size.height = max(scrollView.contentSize.height, contentHeight)
         layoutRows()
         plusButton.title = "Добавить кнопку (\(titles.count))"
+        renameCommitted = false
     }
 
     func layoutRows() {
@@ -130,24 +157,37 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildRows()
     }
 
-    func renameRow(at index: Int) {
-        guard index >= 0 && index < titles.count else { return }
-        let field = NSTextField(frame: NSRect(x: 20, y: 52, width: 340, height: 26))
-        field.stringValue = titles[index]
-        field.placeholderString = "Название кнопки"
-        let alert = NSAlert()
-        alert.messageText = "Переименовать кнопку"
-        alert.accessoryView = field
-        alert.addButton(withTitle: "OK")
-        alert.addButton(withTitle: "Отмена")
-        field.becomeFirstResponder()
-        let response = alert.runModal()
-        let newTitle = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        if response == .alertFirstButtonReturn && !newTitle.isEmpty {
-            titles[index] = newTitle
-            saveState()
-            rebuildRows()
+    // Переименование: поле появляется прямо на кнопке (мигающий курсор, текст выделен — как у файлов).
+    @objc func renameRow(_ sender: NSMenuItem) {
+        guard sender.tag >= 0 && sender.tag < rows.count else { return }
+        renameCommitted = false
+        let row = rows[sender.tag]
+        row.actionButton.isHidden = true
+        row.editField.stringValue = titles[sender.tag]
+        row.editField.isHidden = false
+        window.makeFirstResponder(row.editField)
+        row.editField.selectText(nil)
+    }
+
+    // Enter в поле: сохранить (непустое) и вернуть кнопку.
+    @objc func renameFieldEnter(_ sender: NSTextField) {
+        let index = sender.tag
+        renameCommitted = true
+        if index >= 0 && index < titles.count {
+            let newTitle = sender.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !newTitle.isEmpty { titles[index] = newTitle; saveState() }
         }
+        rebuildRows()
+    }
+
+    // Потеря фокуса без Enter (клик вне, Escape обрабатывается в EditField) — отмена.
+    func cancelRename(_ field: EditField) {
+        if field.superview != nil { rebuildRows() }
+    }
+
+    func fieldDidEndEditing(_ note: Notification) {
+        guard let field = note.object as? EditField, field.superview != nil, !renameCommitted else { return }
+        rebuildRows()
     }
 
     @objc func rowClicked(_ sender: NSButton) {
@@ -155,10 +195,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         alert.messageText = "Нажата кнопка \(sender.tag + 1)"
         alert.informativeText = "Всего кнопок: \(titles.count)"
         alert.runModal()
-    }
-
-    @objc func renameRow(_ sender: NSMenuItem) {
-        renameRow(at: sender.tag)
     }
 
     @objc func deleteRow(_ sender: NSMenuItem) {
@@ -196,7 +232,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "Кнопки (контекстное меню: переименовать, удалить)"
+        window.title = "Кнопки (правый клик: переименовать, удалить)"
         window.center()
 
         let root = window.contentView!
