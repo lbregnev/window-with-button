@@ -1,14 +1,13 @@
 import Cocoa
 
 class AppDelegate: NSObject, NSApplicationDelegate {
-    var window: NSWindow!
+    static var shared: AppDelegate!
 
-    // Виджеты
+    var window: NSWindow!
     var scrollView: NSScrollView!
     var contentView: NSView!
     var plusButton: NSButton!
 
-    // Данные
     var titles: [String] = []
     var nextIndex = 1
     let defaults = UserDefaults.standard
@@ -20,31 +19,47 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     let colWidth: CGFloat = 420
 
     class RowView: NSView {
-        var actionButton: NSButton!
-        var removeButton: NSButton!
+        var rowIndex = 0
+        var actionButton: ActionButton!
+
+        override func menu(for event: NSEvent) -> NSMenu? {
+            return AppDelegate.shared?.contextMenu(forRow: rowIndex)
+        }
     }
 
-    var rows: [RowView] = []
+    class ActionButton: NSButton {
+        override func menu(for event: NSEvent) -> NSMenu? {
+            return (superview as? RowView)?.menu(for: event)
+        }
+    }
+
+    func contextMenu(forRow index: Int) -> NSMenu {
+        let menu = NSMenu(title: "Строка")
+        let rename = NSMenuItem(title: "Переименовать", action: #selector(renameRow(_:)), keyEquivalent: "")
+        rename.target = self
+        rename.tag = index
+        let delete = NSMenuItem(title: "Удалить", action: #selector(deleteRow(_:)), keyEquivalent: "")
+        delete.target = self
+        delete.tag = index
+        menu.addItem(rename)
+        menu.addItem(delete)
+        return menu
+    }
 
     func makeRowView(index: Int, title: String) -> RowView {
         let row = RowView(frame: NSRect(x: 0, y: 0, width: colWidth, height: rowHeight))
+        row.rowIndex = index
 
-        let action = NSButton(title: title, target: self, action: #selector(rowClicked(_:)))
-        action.frame = NSRect(x: pad, y: 8, width: 280, height: 28)
+        let action = ActionButton(title: title, target: self, action: #selector(rowClicked(_:)))
+        action.frame = NSRect(x: pad, y: 8, width: colWidth - 2 * pad, height: 28)
         action.bezelStyle = .rounded
         action.tag = index
         row.actionButton = action
-
-        let remove = NSButton(title: "Удалить", target: self, action: #selector(rowRemoved(_:)))
-        remove.frame = NSRect(x: 296, y: 8, width: 116, height: 28)
-        remove.bezelStyle = .rounded
-        remove.tag = index
-        row.removeButton = remove
-
         row.addSubview(action)
-        row.addSubview(remove)
         return row
     }
+
+    var rows: [RowView] = []
 
     func rebuildRows() {
         for row in rows { row.removeFromSuperview() }
@@ -90,6 +105,26 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildRows()
     }
 
+    func renameRow(at index: Int) {
+        guard index >= 0 && index < titles.count else { return }
+        let field = NSTextField(frame: NSRect(x: 20, y: 52, width: 340, height: 26))
+        field.stringValue = titles[index]
+        field.placeholderString = "Название кнопки"
+        let alert = NSAlert()
+        alert.messageText = "Переименовать кнопку"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Отмена")
+        field.becomeFirstResponder()
+        let response = alert.runModal()
+        let newTitle = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if response == .alertFirstButtonReturn && !newTitle.isEmpty {
+            titles[index] = newTitle
+            saveState()
+            rebuildRows()
+        }
+    }
+
     @objc func rowClicked(_ sender: NSButton) {
         let alert = NSAlert()
         alert.messageText = "Нажата кнопка \(sender.tag + 1)"
@@ -97,7 +132,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         alert.runModal()
     }
 
-    @objc func rowRemoved(_ sender: NSButton) {
+    @objc func renameRow(_ sender: NSMenuItem) {
+        renameRow(at: sender.tag)
+    }
+
+    @objc func deleteRow(_ sender: NSMenuItem) {
         removeRow(at: sender.tag)
     }
 
@@ -108,10 +147,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func loadState() {
         let hasKey = defaults.object(forKey: savedKey) != nil
         if hasKey {
-            // Ключ есть: пусто — значит кнопок ноль (это легитимное состояние, не «первый запуск»).
             titles = defaults.array(forKey: savedKey) as? [String] ?? []
             if titles.isEmpty {
-                // Кнопок нет — счётчик названия начинается с 1, старый номер из истории не тянется.
                 nextIndex = 1
                 saveState()
             } else {
@@ -119,7 +156,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 if nextIndex <= titles.count { nextIndex = titles.count + 1 }
             }
         } else {
-            // Первый запуск приложения: дефолт — одна кнопка.
             titles = ["Кнопка 1"]
             nextIndex = 2
             saveState()
@@ -127,13 +163,15 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppDelegate.shared = self
+
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 440, height: 520),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: false
         )
-        window.title = "Кнопки (количество сохраняется)"
+        window.title = "Кнопки (контекстное меню: переименовать, удалить)"
         window.center()
 
         let root = window.contentView!
