@@ -14,6 +14,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     let savedKey = "savedButtons"
     let nextKey = "nextButtonIndex"
     var renameCommitted = false
+    var renameCancelled = false
 
     let rowHeight: CGFloat = 44
     let pad: CGFloat = 8
@@ -107,6 +108,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         field.font = NSFont.systemFont(ofSize: 13)
         field.alignment = .center
         field.delegate = self
+        NotificationCenter.default.addObserver(
+            forName: NSControl.textDidEndEditingNotification,
+            object: field,
+            queue: .main
+        ) { [weak self] note in self?.fieldDidEndEditing(note) }
         row.editField = field
         row.addSubview(field)
 
@@ -160,12 +166,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildRows()
     }
 
-    // Переименование: кнопка остаётся на месте (не скрывается). Поле без рамки и без фона —
-    // внутри кнопки вообще нет никакой области: редактируется сам текст кнопки (тот же шрифт/центр),
-    // только мигает курсор на месте текста.
+    // Переименование — ровно как в ОС при переименовании файла (Enter на имени в Finder):
+    // кнопка остаётся, вокруг текста системное поле (рамка+подложка ОС, не квадрат кнопки),
+    // имя выделено, курсор мигает; текст не сдвигается (поле отцентрировано в кнопке под текст).
     func beginInlineRename(at index: Int) {
         print("[rename] begin at", index, "rows:", rows.count)
         renameCommitted = false
+        renameCancelled = false
         guard index >= 0 && index < rows.count else { return }
         let row = rows[index]
         guard let button = row.actionButton, let field = row.editField else { return }
@@ -183,12 +190,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         field.alignment = .center
         field.stringValue = title
         field.frame = NSRect(x: fx, y: fy, width: fw, height: fh)
-        field.isBordered = false
-        field.drawsBackground = false
+        field.isBordered = true
+        field.drawsBackground = true
+        field.backgroundColor = NSColor.textBackgroundColor
         field.isHidden = false
         let became = window.makeFirstResponder(field)
         print("[rename] becameFirstResponder:", became)
         if !became { field.becomeFirstResponder() }
+        field.selectText(nil) // имя выделено — как при Enter на файле
     }
 
     func beginInlineRename(for button: ActionButton) {
@@ -234,6 +243,18 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
         return false // Enter (insertNewline:) остаётся полю — сработает field.action (сохранение)
+    }
+
+    // Конец редактирования без Enter (клик вне поля, Tab, потеря фокуса) — как в Finder: сохранить непустое имя,
+    // кроме случая Escape (renameCancelled). Если поле уже убрано из иерархии (Enter/намеренное закрытие) — ничего не делать.
+    func fieldDidEndEditing(_ note: Notification) {
+        guard let field = note.object as? EditField, field.superview != nil else { return }
+        print("[rename] end editing; cancelled:", renameCancelled)
+        if !renameCancelled, let row = field.superview as? RowView, let index = rows.firstIndex(where: { $0 === row }), index < titles.count {
+            let newTitle = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !newTitle.isEmpty { titles[index] = newTitle; saveState(); print("[rename] saved on resign:", newTitle) }
+        }
+        rebuildRows()
     }
 
     @objc func rowClicked(_ sender: NSButton) {
