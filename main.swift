@@ -108,11 +108,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         field.font = NSFont.systemFont(ofSize: 13)
         field.alignment = .center
         field.delegate = self
-        NotificationCenter.default.addObserver(
-            forName: NSControl.textDidEndEditingNotification,
-            object: field,
-            queue: .main
-        ) { [weak self] note in self?.fieldDidEndEditing(note) }
         row.editField = field
         row.addSubview(field)
 
@@ -235,26 +230,40 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if openField != nil { rebuildRows() }
     }
 
-    // Командные клавиши поля (Escape и т.п.): поле редактируется field editor'ом, keyDown у поля не срабатывает.
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
-            print("[rename] escape via delegate")
-            cancelRename()
-            return true
-        }
-        return false // Enter (insertNewline:) остаётся полю — сработает field.action (сохранение)
-    }
-
-    // Конец редактирования без Enter (клик вне поля, Tab, потеря фокуса) — как в Finder: сохранить непустое имя,
-    // кроме случая Escape (renameCancelled). Если поле уже убрано из иерархии (Enter/намеренное закрытие) — ничего не делать.
-    func fieldDidEndEditing(_ note: Notification) {
-        guard let field = note.object as? EditField, field.superview != nil else { return }
-        print("[rename] end editing; cancelled:", renameCancelled)
-        if !renameCancelled, let row = field.superview as? RowView, let index = rows.firstIndex(where: { $0 === row }), index < titles.count {
+    // Сохранение из поля (Enter): единственный путь — Enter перехвачен в doCommandBy, field.action не дублирует.
+    func commitRenameField(_ field: EditField) {
+        let index = field.tag
+        print("[rename] commit; tag:", index, "value:", field.stringValue)
+        if renameCommitted { rebuildRows(); return }
+        renameCommitted = true
+        renameCancelled = false
+        if index >= 0 && index < titles.count {
             let newTitle = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !newTitle.isEmpty { titles[index] = newTitle; saveState(); print("[rename] saved on resign:", newTitle) }
+            if !newTitle.isEmpty {
+                titles[index] = newTitle
+                saveState()
+                print("[rename] saved:", newTitle)
+            } else {
+                print("[rename] empty — kept old name")
+            }
         }
         rebuildRows()
+    }
+
+    // Командные клавиши поля: поле редактируется field editor'ом (NSTextView), keyDown у самого поля не срабатывает.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) { // Escape
+            print("[rename] escape via delegate")
+            renameCancelled = true
+            rebuildRows()
+            return true
+        }
+        if commandSelector == #selector(NSResponder.insertNewline(_:)) { // Enter — сохранить, как в Finder
+            guard let field = control as? EditField else { return false }
+            commitRenameField(field)
+            return true
+        }
+        return false
     }
 
     @objc func rowClicked(_ sender: NSButton) {
