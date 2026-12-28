@@ -21,6 +21,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     class RowView: NSView {
         var rowIndex = 0
         var actionButton: ActionButton!
+        var highlightView: NSView!
 
         override func menu(for event: NSEvent) -> NSMenu? {
             return AppDelegate.shared?.contextMenu(forRow: rowIndex)
@@ -49,7 +50,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         override func mouseExited(with event: NSEvent) { isHover = false }
 
         func applyHover() {
-            layer?.backgroundColor = isHover
+            guard let highlight = (superview as? RowView)?.highlightView else { return }
+            highlight.layer?.backgroundColor = isHover
                 ? NSColor.controlAccentColor.withAlphaComponent(0.18).cgColor
                 : nil
         }
@@ -75,8 +77,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         let action = ActionButton(title: title, target: self, action: #selector(rowClicked(_:)))
         action.frame = NSRect(x: pad, y: 8, width: colWidth - 2 * pad, height: 28)
-        action.bezelStyle = .rounded
+
+        let highlight = NSView(frame: action.frame)
+        highlight.wantsLayer = true
+        highlight.layer?.cornerRadius = 8
+        highlight.layer?.masksToBounds = true
+        row.highlightView = highlight
+        row.addSubview(highlight)
+
         action.wantsLayer = true
+        action.bezelStyle = .rounded
         action.tag = index
         row.actionButton = action
         row.addSubview(action)
