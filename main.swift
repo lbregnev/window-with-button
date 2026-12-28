@@ -85,6 +85,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func removeRow(at index: Int) {
         guard index >= 0 && index < titles.count else { return }
         titles.remove(at: index)
+        if titles.isEmpty { nextIndex = 1 }
         saveState()
         rebuildRows()
     }
@@ -109,8 +110,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if hasKey {
             // Ключ есть: пусто — значит кнопок ноль (это легитимное состояние, не «первый запуск»).
             titles = defaults.array(forKey: savedKey) as? [String] ?? []
-            nextIndex = defaults.integer(forKey: nextKey)
-            if nextIndex <= titles.count { nextIndex = max(1, titles.count + 1) }
+            if titles.isEmpty {
+                // Кнопок нет — счётчик названия начинается с 1, старый номер из истории не тянется.
+                nextIndex = 1
+                saveState()
+            } else {
+                nextIndex = defaults.integer(forKey: nextKey)
+                if nextIndex <= titles.count { nextIndex = titles.count + 1 }
+            }
         } else {
             // Первый запуск приложения: дефолт — одна кнопка.
             titles = ["Кнопка 1"]
