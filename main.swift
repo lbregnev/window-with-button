@@ -21,7 +21,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     class RowView: NSView {
         var rowIndex = 0
         var actionButton: ActionButton!
-        var highlightView: NSView!
 
         override func menu(for event: NSEvent) -> NSMenu? {
             return AppDelegate.shared?.contextMenu(forRow: rowIndex)
@@ -50,10 +49,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         override func mouseExited(with event: NSEvent) { isHover = false }
 
         func applyHover() {
-            guard let highlight = (superview as? RowView)?.highlightView else { return }
-            highlight.layer?.backgroundColor = isHover
-                ? NSColor.controlAccentColor.withAlphaComponent(0.18).cgColor
-                : nil
+            // Системная подсветка самой кнопки: рисуется ровно по её bezel-контуру,
+            // не может выступать за него ни по бокам, ни сверху/снизу в принципе.
+            isHighlighted = isHover
         }
     }
 
@@ -77,15 +75,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         let action = ActionButton(title: title, target: self, action: #selector(rowClicked(_:)))
         action.frame = NSRect(x: pad, y: 8, width: colWidth - 2 * pad, height: 28)
-
-        // Подложка чуть меньше рамки кнопки (внутрь на 3px со всех сторон),
-        // чтобы подсветка не выступала за её скруглённый контур ни по бокам, ни сверху/снизу.
-        let highlight = NSView(frame: action.frame.insetBy(dx: 3, dy: 3))
-        highlight.wantsLayer = true
-        highlight.layer?.cornerRadius = 6
-        highlight.layer?.masksToBounds = true
-        row.highlightView = highlight
-        row.addSubview(highlight)
 
         action.wantsLayer = true
         action.bezelStyle = .rounded
