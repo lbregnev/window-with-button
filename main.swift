@@ -105,14 +105,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func loadState() {
-        let saved = defaults.array(forKey: savedKey) as? [String] ?? []
-        if saved.isEmpty {
+        let hasKey = defaults.object(forKey: savedKey) != nil
+        if hasKey {
+            // Ключ есть: пусто — значит кнопок ноль (это легитимное состояние, не «первый запуск»).
+            titles = defaults.array(forKey: savedKey) as? [String] ?? []
+            nextIndex = defaults.integer(forKey: nextKey)
+            if nextIndex <= titles.count { nextIndex = max(1, titles.count + 1) }
+        } else {
+            // Первый запуск приложения: дефолт — одна кнопка.
             titles = ["Кнопка 1"]
             nextIndex = 2
-        } else {
-            titles = saved
-            nextIndex = defaults.integer(forKey: nextKey)
-            if nextIndex <= titles.count { nextIndex = titles.count + 1 }
+            saveState()
         }
     }
 
