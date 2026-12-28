@@ -21,15 +21,22 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     class RowView: NSView {
         var rowIndex = 0
         var actionButton: ActionButton!
-        var isHover = false { didSet { applyHoverStyle() } }
 
         override func menu(for event: NSEvent) -> NSMenu? {
             return AppDelegate.shared?.contextMenu(forRow: rowIndex)
         }
+    }
+
+    class ActionButton: NSButton {
+        var isHover = false { didSet { applyHover() } }
+
+        override func menu(for event: NSEvent) -> NSMenu? {
+            return (superview as? RowView)?.menu(for: event)
+        }
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
-            trackingAreas.forEach { removeTrackingArea($0) }
+            for ta in trackingAreas { removeTrackingArea(ta) }
             addTrackingArea(NSTrackingArea(
                 rect: bounds,
                 options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
@@ -41,16 +48,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         override func mouseEntered(with event: NSEvent) { isHover = true }
         override func mouseExited(with event: NSEvent) { isHover = false }
 
-        func applyHoverStyle() {
+        func applyHover() {
             layer?.backgroundColor = isHover
-                ? NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
+                ? NSColor.controlAccentColor.withAlphaComponent(0.18).cgColor
                 : nil
-        }
-    }
-
-    class ActionButton: NSButton {
-        override func menu(for event: NSEvent) -> NSMenu? {
-            return (superview as? RowView)?.menu(for: event)
         }
     }
 
@@ -75,6 +76,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let action = ActionButton(title: title, target: self, action: #selector(rowClicked(_:)))
         action.frame = NSRect(x: pad, y: 8, width: colWidth - 2 * pad, height: 28)
         action.bezelStyle = .rounded
+        action.wantsLayer = true
         action.tag = index
         row.actionButton = action
         row.addSubview(action)
