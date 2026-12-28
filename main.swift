@@ -29,16 +29,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    // Поле переименования прямо на кнопке: Enter — сохранить, Escape — отменить.
+    // Поле переименования прямо на кнопке: Enter — сохранить (field.action), Escape — отменить (делегат поля).
     class EditField: NSTextField {
-        override func keyDown(with event: NSEvent) {
-            if event.keyCode == 53 { // Escape
-                print("[rename] escape")
-                AppDelegate.shared?.cancelRename(self)
-            } else {
-                super.keyDown(with: event)
-            }
-        }
     }
 
     class ActionButton: NSButton {
@@ -110,6 +102,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         field.target = self
         field.action = #selector(renameFieldEnter(_:))
         field.font = NSFont.systemFont(ofSize: 13)
+        field.delegate = self
         row.editField = field
         row.addSubview(field)
 
@@ -207,10 +200,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildRows()
     }
 
-    // Потеря фокуса без Enter (клик вне) — отмена. Escape обрабатывается в EditField.
-    func cancelRename(_ field: EditField) {
-        print("[rename] cancel; superview:", field.superview != nil)
-        if field.superview != nil { rebuildRows() }
+    // Выход из переименования: Escape (делегат поля) или клик по кнопке (rowClicked).
+    func cancelRename() {
+        let openField = rows.lazy.compactMap { $0.editField }.first { !$0.isHidden }
+        print("[rename] cancel; open field:", openField != nil)
+        if openField != nil { rebuildRows() }
+    }
+
+    // Командные клавиши поля (Escape и т.п.): поле редактируется field editor'ом, keyDown у поля не срабатывает.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if commandSelector == #selector(NSResponder.cancelOperation(_:)) {
+            print("[rename] escape via delegate")
+            cancelRename()
+            return true
+        }
+        return false // Enter (insertNewline:) остаётся полю — сработает field.action (сохранение)
     }
 
     @objc func rowClicked(_ sender: NSButton) {
@@ -289,6 +293,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 }
+
+extension AppDelegate: NSTextFieldDelegate {}
 
 let app = NSApplication.shared
 let delegate = AppDelegate()
