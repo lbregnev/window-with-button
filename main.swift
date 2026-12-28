@@ -33,6 +33,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     class EditField: NSTextField {
         override func keyDown(with event: NSEvent) {
             if event.keyCode == 53 { // Escape
+                print("[rename] escape")
                 AppDelegate.shared?.cancelRename(self)
             } else {
                 super.keyDown(with: event)
@@ -45,6 +46,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         override func menu(for event: NSEvent) -> NSMenu? {
             return (superview as? RowView)?.menu(for: event)
+        }
+
+        // Двойной клик по кнопке — тоже переименование (как Enter на имени файла в Finder).
+        override func mouseDown(with event: NSEvent) {
+            if event.clickCount == 2 {
+                print("[rename] double click")
+                AppDelegate.shared?.beginInlineRename(for: self)
+            } else {
+                super.mouseDown(with: event)
+            }
         }
 
         override func updateTrackingAreas() {
@@ -157,36 +168,60 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildRows()
     }
 
-    // Переименование: поле появляется прямо на кнопке (мигающий курсор, текст выделен — как у файлов).
-    @objc func renameRow(_ sender: NSMenuItem) {
-        guard sender.tag >= 0 && sender.tag < rows.count else { return }
+    // Начало переименования: поле прямо на кнопке, текст выделен, курсор мигает.
+    func beginInlineRename(at index: Int) {
+        print("[rename] begin at", index, "rows:", rows.count)
         renameCommitted = false
-        let row = rows[sender.tag]
+        guard index >= 0 && index < rows.count else { return }
+        let row = rows[index]
+        guard row.actionButton != nil else { return }
         row.actionButton.isHidden = true
-        row.editField.stringValue = titles[sender.tag]
+        row.editField.stringValue = titles[index]
         row.editField.isHidden = false
-        window.makeFirstResponder(row.editField)
+        let became = window.makeFirstResponder(row.editField)
+        print("[rename] becameFirstResponder:", became)
+        if !became { row.editField.becomeFirstResponder() }
         row.editField.selectText(nil)
     }
 
-    // Enter в поле: сохранить (непустое) и вернуть кнопку.
+    func beginInlineRename(for button: ActionButton) {
+        guard let index = rows.firstIndex(where: { $0.actionButton === button }) else { return }
+        beginInlineRename(at: index)
+    }
+
+    @objc func renameRow(_ sender: NSMenuItem) {
+        print("[rename] from menu tag", sender.tag)
+        beginInlineRename(at: sender.tag)
+    }
+
+    // Enter в поле: сохранить непустое имя и вернуть кнопку.
     @objc func renameFieldEnter(_ sender: NSTextField) {
         let index = sender.tag
+        print("[rename] enter, tag:", index, "value:", sender.stringValue)
         renameCommitted = true
         if index >= 0 && index < titles.count {
             let newTitle = sender.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !newTitle.isEmpty { titles[index] = newTitle; saveState() }
+            if !newTitle.isEmpty {
+                titles[index] = newTitle
+                saveState()
+                print("[rename] saved:", newTitle)
+            } else {
+                print("[rename] empty — kept old name")
+            }
         }
         rebuildRows()
     }
 
-    // Потеря фокуса без Enter (клик вне, Escape обрабатывается в EditField) — отмена.
+    // Потеря фокуса без Enter (клик вне) — отмена. Escape обрабатывается в EditField.
     func cancelRename(_ field: EditField) {
+        print("[rename] cancel; superview:", field.superview != nil)
         if field.superview != nil { rebuildRows() }
     }
 
     func fieldDidEndEditing(_ note: Notification) {
-        guard let field = note.object as? EditField, field.superview != nil, !renameCommitted else { return }
+        guard let field = note.object as? EditField else { return }
+        print("[rename] didEndEditing; superview:", field.superview != nil, "committed:", renameCommitted)
+        guard field.superview != nil, !renameCommitted else { return }
         rebuildRows()
     }
 
@@ -232,7 +267,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             backing: .buffered,
             defer: false
         )
-        window.title = "Кнопки (правый клик: переименовать, удалить)"
+        window.title = "Кнопки (правый клик: переименовать/удалить, двойной клик — переименовать)"
         window.center()
 
         let root = window.contentView!
