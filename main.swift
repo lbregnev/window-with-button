@@ -21,9 +21,30 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     class RowView: NSView {
         var rowIndex = 0
         var actionButton: ActionButton!
+        var isHover = false { didSet { applyHoverStyle() } }
 
         override func menu(for event: NSEvent) -> NSMenu? {
             return AppDelegate.shared?.contextMenu(forRow: rowIndex)
+        }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach { removeTrackingArea($0) }
+            addTrackingArea(NSTrackingArea(
+                rect: bounds,
+                options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+                owner: self,
+                userInfo: nil
+            ))
+        }
+
+        override func mouseEntered(with event: NSEvent) { isHover = true }
+        override func mouseExited(with event: NSEvent) { isHover = false }
+
+        func applyHoverStyle() {
+            layer?.backgroundColor = isHover
+                ? NSColor.controlAccentColor.withAlphaComponent(0.15).cgColor
+                : nil
         }
     }
 
@@ -49,6 +70,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     func makeRowView(index: Int, title: String) -> RowView {
         let row = RowView(frame: NSRect(x: 0, y: 0, width: colWidth, height: rowHeight))
         row.rowIndex = index
+        row.wantsLayer = true
 
         let action = ActionButton(title: title, target: self, action: #selector(rowClicked(_:)))
         action.frame = NSRect(x: pad, y: 8, width: colWidth - 2 * pad, height: 28)
