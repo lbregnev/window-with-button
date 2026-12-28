@@ -110,11 +110,6 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         field.target = self
         field.action = #selector(renameFieldEnter(_:))
         field.font = NSFont.systemFont(ofSize: 13)
-        NotificationCenter.default.addObserver(
-            forName: NSControl.textDidEndEditingNotification,
-            object: field,
-            queue: .main
-        ) { [weak self] note in self?.fieldDidEndEditing(note) }
         row.editField = field
         row.addSubview(field)
 
@@ -218,14 +213,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         if field.superview != nil { rebuildRows() }
     }
 
-    func fieldDidEndEditing(_ note: Notification) {
-        guard let field = note.object as? EditField else { return }
-        print("[rename] didEndEditing; superview:", field.superview != nil, "committed:", renameCommitted)
-        guard field.superview != nil, !renameCommitted else { return }
-        rebuildRows()
-    }
-
     @objc func rowClicked(_ sender: NSButton) {
+        // Клик по кнопке: закрыть открытое поле переименования (отмена без Enter), затем алерт.
+        rebuildRows()
         let alert = NSAlert()
         alert.messageText = "Нажата кнопка \(sender.tag + 1)"
         alert.informativeText = "Всего кнопок: \(titles.count)"
