@@ -1,0 +1,7 @@
+# Артефакты сборки (не хранить в репозитории)
+HelloMac.app/
+HelloMacApp
+*.app
+
+# Служебное macOS
+.DS_Store
