@@ -78,9 +78,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let action = ActionButton(title: title, target: self, action: #selector(rowClicked(_:)))
         action.frame = NSRect(x: pad, y: 8, width: colWidth - 2 * pad, height: 28)
 
-        let highlight = NSView(frame: action.frame)
+        // Подложка чуть меньше рамки кнопки (внутрь на 3px со всех сторон),
+        // чтобы подсветка не выступала за её скруглённый контур ни по бокам, ни сверху/снизу.
+        let highlight = NSView(frame: action.frame.insetBy(dx: 3, dy: 3))
         highlight.wantsLayer = true
-        highlight.layer?.cornerRadius = 8
+        highlight.layer?.cornerRadius = 6
         highlight.layer?.masksToBounds = true
         row.highlightView = highlight
         row.addSubview(highlight)
