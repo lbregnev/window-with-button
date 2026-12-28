@@ -74,9 +74,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let rename = NSMenuItem(title: "Переименовать", action: #selector(renameRow(_:)), keyEquivalent: "")
         rename.target = self
         rename.tag = index
+        rename.image = NSImage(systemSymbolName: "pencil", accessibilityDescription: "Переименовать")
         let delete = NSMenuItem(title: "Удалить", action: #selector(deleteRow(_:)), keyEquivalent: "")
         delete.target = self
         delete.tag = index
+        delete.image = NSImage(systemSymbolName: "trash", accessibilityDescription: "Удалить")
         menu.addItem(rename)
         menu.addItem(delete)
         return menu
