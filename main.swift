@@ -160,8 +160,9 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildRows()
     }
 
-    // Переименование: рамка поля — только вокруг области текста (не весь квадрат кнопки),
-    // поле отцентрировано внутри кнопки → текст остаётся ровно там, где был у кнопки.
+    // Переименование: кнопка остаётся на месте (не скрывается). Поле без рамки и без фона —
+    // внутри кнопки вообще нет никакой области: редактируется сам текст кнопки (тот же шрифт/центр),
+    // только мигает курсор на месте текста.
     func beginInlineRename(at index: Int) {
         print("[rename] begin at", index, "rows:", rows.count)
         renameCommitted = false
@@ -177,17 +178,17 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let fx = button.frame.minX + (button.frame.width - fw) / 2
         let fy = button.frame.minY + (button.frame.height - fh) / 2
 
-        button.isHidden = true
+        button.isHidden = false
         field.font = font
         field.alignment = .center
         field.stringValue = title
         field.frame = NSRect(x: fx, y: fy, width: fw, height: fh)
-        field.isBordered = true
+        field.isBordered = false
+        field.drawsBackground = false
         field.isHidden = false
         let became = window.makeFirstResponder(field)
         print("[rename] becameFirstResponder:", became)
         if !became { field.becomeFirstResponder() }
-        field.selectText(nil)
     }
 
     func beginInlineRename(for button: ActionButton) {
