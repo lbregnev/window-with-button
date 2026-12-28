@@ -91,6 +91,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let action = ActionButton(title: title, target: self, action: #selector(rowClicked(_:)))
         action.frame = NSRect(x: pad, y: 8, width: colWidth - 2 * pad, height: 28)
         action.bezelStyle = .rounded
+        action.font = NSFont.systemFont(ofSize: 13)
         action.wantsLayer = true
         action.tag = index
         row.actionButton = action
@@ -104,6 +105,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         field.target = self
         field.action = #selector(renameFieldEnter(_:))
         field.font = NSFont.systemFont(ofSize: 13)
+        field.alignment = .center
         field.delegate = self
         row.editField = field
         row.addSubview(field)
@@ -158,20 +160,34 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         rebuildRows()
     }
 
-    // Начало переименования: поле прямо на кнопке, текст выделен, курсор мигает.
+    // Переименование: рамка поля — только вокруг области текста (не весь квадрат кнопки),
+    // поле отцентрировано внутри кнопки → текст остаётся ровно там, где был у кнопки.
     func beginInlineRename(at index: Int) {
         print("[rename] begin at", index, "rows:", rows.count)
         renameCommitted = false
         guard index >= 0 && index < rows.count else { return }
         let row = rows[index]
-        guard row.actionButton != nil else { return }
-        row.actionButton.isHidden = true
-        row.editField.stringValue = titles[index]
-        row.editField.isHidden = false
-        let became = window.makeFirstResponder(row.editField)
+        guard let button = row.actionButton, let field = row.editField else { return }
+        let title = titles[index]
+        let font = button.font ?? NSFont.systemFont(ofSize: 13)
+        let textW = (title as NSString).size(withAttributes: [.font: font]).width
+        let padX: CGFloat = 10
+        let fw = min(button.frame.width - 4, textW + padX * 2)
+        let fh: CGFloat = 24
+        let fx = button.frame.minX + (button.frame.width - fw) / 2
+        let fy = button.frame.minY + (button.frame.height - fh) / 2
+
+        button.isHidden = true
+        field.font = font
+        field.alignment = .center
+        field.stringValue = title
+        field.frame = NSRect(x: fx, y: fy, width: fw, height: fh)
+        field.isBordered = true
+        field.isHidden = false
+        let became = window.makeFirstResponder(field)
         print("[rename] becameFirstResponder:", became)
-        if !became { row.editField.becomeFirstResponder() }
-        row.editField.selectText(nil)
+        if !became { field.becomeFirstResponder() }
+        field.selectText(nil)
     }
 
     func beginInlineRename(for button: ActionButton) {
